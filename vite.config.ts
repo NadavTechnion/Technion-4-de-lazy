@@ -271,6 +271,29 @@ function downloadPlugin(url: string, destRelative: string, vendored: string) {
 	};
 }
 
+// Transformers.js falls back to loading its runtime from a CDN. The extension bundles that runtime and always points at
+// its own copy (src/js/hebrew_asr_worker.ts), so drop the address: extensions may not run remote code.
+function noCdnPlugin() {
+	return {
+		name: "no-cdn",
+		transform(code: string, id: string) {
+			if (!id.includes("@huggingface/transformers")) return;
+			return {code: code.replaceAll("https://cdn.jsdelivr.net/npm/", "/not-bundled/"), map: null};
+		},
+	};
+}
+
+// All content scripts of an extension share one global scope on a page, and minified names collide. panopto_study.ts
+// imports modules, which the bundler places outside its own function, so the whole file gets a scope of its own.
+function scopePlugin() {
+	return {
+		name: "scope-content-script",
+		renderChunk(code: string, chunk: {name: string}) {
+			if (chunk.name === "panopto_study") return {code: `(() => {\n${code}\n})();\n`, map: null};
+		},
+	};
+}
+
 function zipPlugin(outDir: string, isProd: boolean) {
 	if (!isProd) return;
 
@@ -360,6 +383,8 @@ export default defineConfig(({mode}) => {
 		},
 		plugins: [
 			cleanPlugin(outDir),
+			noCdnPlugin(),
+			scopePlugin(),
 			copyPlugin(isProd),
 			downloadPlugin(
 				"https://raw.githubusercontent.com/michael-maltsev/cheese-fork/gh-pages/share-histograms.js",

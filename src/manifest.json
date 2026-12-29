@@ -10,7 +10,7 @@
 		"48": "icons/brand/icon-48.png",
 		"128": "icons/brand/icon-128.png"
 	},
-	"version": "1.14.2",
+	"version": "1.15.0",
 	"manifest_version": 3,
 	"browser_specific_settings": {
 		"gecko": {
@@ -206,7 +206,14 @@
 			"run_at": "document_idle"
 		}
 	],
+	"content_security_policy": {
+		"extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+	},
 	"web_accessible_resources": [
+		{
+			"resources": ["html/hebrew_asr.html"],
+			"matches": ["https://panoptotech.cloud.panopto.eu/*"]
+		},
 		{
 			"resources": ["css/colours.css", "icons/brand/logo.svg"],
 			"matches": ["https://*.technion.ac.il/*", "https://panoptotech.cloud.panopto.eu/*"]

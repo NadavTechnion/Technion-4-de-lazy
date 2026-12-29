@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.15.0
+
+- **💬 Hebrew captions for Panopto, made on your computer.** Panopto transcribes in English, so Hebrew lectures got
+  captions like "Morning. Wash back simulat". The study panel now has **"תמלול וכתוביות בעברית"**: it transcribes the
+  recording with [ivrit.ai](https://www.ivrit.ai)'s Hebrew Whisper model on the computer's own GPU (WebGPU), starting
+  from where you are watching, and shows the lines over the video (full screen too) instead of Panopto's.
+- **Everything in the panel uses it.** Once a recording is transcribed, the transcript download, summary, study site,
+  flashcards, "explain what's on screen" and NotebookLM all get the Hebrew transcript. When only English captions exist,
+  the panel says so instead of reporting a ready transcript.
+- The transcript is kept in the browser (the last 40 recordings), can be saved as SRT, and a corrected SRT can be loaded.
+- Course terms are given to the model from the slide headings, and common mistakes are fixed afterwards. Subject lists
+  live in `src/asr/hebrew_fixes.ts` (reinforcement learning so far).
+- The recording is read into memory only: it is not saved as a file and not sent anywhere. The first use downloads the
+  model (about 565 MB) from Hugging Face, after a second click to confirm.
+- New manifest entry: `'wasm-unsafe-eval'` for extension pages, needed to run the bundled WebAssembly. No new
+  permissions. The package grows by about 7 MB.
+- Tests: `tests/unit/hebrew_captions.test.ts` and `tests/e2e_hebrew_captions.py` (a tiny stand-in model, no network).
+
 ## 1.14.2
 
 - **Android tablets and phones.** Browsers there (Quetta, Lemur and others that install Chrome Web Store extensions)

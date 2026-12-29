@@ -84,6 +84,21 @@ On every recording, a **"📚 לימוד מההקלטה"** panel lets you:
 - **Advanced animated videos** with Claude Code and [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar): the
   extension saves the transcript and copies a ready request.
 
+### 💬 Hebrew captions, made on your computer
+
+Panopto's automatic captions are English, so for a Hebrew lecture they are noise. In the same panel,
+**"💬 תמלול וכתוביות בעברית"** transcribes the recording on your own computer and shows real Hebrew captions over the
+video.
+
+- Starts from where you are watching, so the first lines appear within seconds. On an 8-core Apple Silicon Mac it ran about 5 times
+  faster than real time, enough to stay ahead of 2x playback.
+- The transcript then feeds the panel's other tools: summary, study site, flashcards, NotebookLM.
+- Saved in the browser; export it as SRT, fix it, and load it back.
+- The recording never leaves your computer and isn't saved as a file. The first use downloads the speech model
+  ([ivrit.ai Whisper turbo](https://huggingface.co/ivrit-ai/whisper-large-v3-turbo-onnx), about 565 MB, Apache-2.0).
+- Needs a browser with WebGPU and a GPU with 16-bit float support (any Apple Silicon Mac, most recent PCs), and a
+  recording that Panopto serves as MP4. Expect some wrong words, mostly in English terms.
+
 ### 🤖 Let Claude control a tab
 
 Share one Technion tab with **Claude Desktop** or **Claude Code**. Claude can then read it, click, type, choose
@@ -325,27 +340,29 @@ and [docs/CHROME_WEB_STORE_RELEASE.md](docs/CHROME_WEB_STORE_RELEASE.md).
 
 ### Project layout
 
-| Path                                          | What                                                                             |
-| --------------------------------------------- | -------------------------------------------------------------------------------- |
-| `brand.json`                                  | Name, author, description and donation causes; the build injects them everywhere |
-| `src/manifest.json`                           | Extension manifest (MV3)                                                         |
-| `src/html/popup.html`                         | Popup: tools, useful links, donate card                                          |
-| `src/js/`                                     | TypeScript: popup, options, Organizer, content scripts, service worker           |
-| `src/js/ai_helper.ts`                         | "Ask the AI" button                                                              |
-| `src/js/panopto_study.ts`                     | Panopto download / transcript / NotebookLM panel                                 |
-| `src/js/ai_control.ts`, `src/js/ai_bridge.ts` | "Let Claude control this tab" (page side + background side)                      |
-| `src/js/site_dark.ts`                         | Dark mode for Technion sites                                                     |
-| `src/js/site_meta.ts`                         | Optional site theme + modern Moodle theme toggle (+ course-sidebar position)     |
-| `src/js/focus.ts`, `src/js/pomo.ts`           | Study mode: Pomodoro timer and on-device dictation                               |
-| `src/css/tsk.css`                             | Extension design system (tokens + components, light and dark)                    |
-| `src/css/moodle_theme.css`                    | Modern Moodle theme (see [DESIGN.md](DESIGN.md) §10)                             |
-| `src/js/outlook.ts`                           | Outlook on the web: "✨ נסח תשובה" AI button                                     |
-| `src/js/outlook_graph.ts`, `outlook_draft.ts` | Optional Outlook drafts (Microsoft Graph, draft-only) and its page               |
-| `config/outlook.json`                         | Microsoft app registration for Outlook drafts (empty = not configured)           |
-| `tests/`                                      | Unit tests (`tests/unit`) and browser tests with local fixtures (no real data)   |
-| `scripts/`                                    | Chrome Web Store packaging, store screenshots, Safari build                      |
-| `docs/`                                       | Release, store and Outlook setup guides                                          |
-| `bridge/`                                     | Claude Desktop / Claude Code connector (MCP server, packed as `.mcpb`)           |
+| Path                                           | What                                                                               |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `brand.json`                                   | Name, author, description and donation causes; the build injects them everywhere   |
+| `src/manifest.json`                            | Extension manifest (MV3)                                                           |
+| `src/html/popup.html`                          | Popup: tools, useful links, donate card                                            |
+| `src/js/`                                      | TypeScript: popup, options, Organizer, content scripts, service worker             |
+| `src/js/ai_helper.ts`                          | "Ask the AI" button                                                                |
+| `src/js/panopto_study.ts`                      | Panopto download / transcript / NotebookLM panel                                   |
+| `src/asr/`                                     | Hebrew captions: MP4 audio reader, decoding rules, course terms, captions, SRT     |
+| `src/js/hebrew_asr.ts`, `hebrew_asr_worker.ts` | The speech engine: an invisible extension frame and the worker that runs the model |
+| `src/js/ai_control.ts`, `src/js/ai_bridge.ts`  | "Let Claude control this tab" (page side + background side)                        |
+| `src/js/site_dark.ts`                          | Dark mode for Technion sites                                                       |
+| `src/js/site_meta.ts`                          | Optional site theme + modern Moodle theme toggle (+ course-sidebar position)       |
+| `src/js/focus.ts`, `src/js/pomo.ts`            | Study mode: Pomodoro timer and on-device dictation                                 |
+| `src/css/tsk.css`                              | Extension design system (tokens + components, light and dark)                      |
+| `src/css/moodle_theme.css`                     | Modern Moodle theme (see [DESIGN.md](DESIGN.md) §10)                               |
+| `src/js/outlook.ts`                            | Outlook on the web: "✨ נסח תשובה" AI button                                       |
+| `src/js/outlook_graph.ts`, `outlook_draft.ts`  | Optional Outlook drafts (Microsoft Graph, draft-only) and its page                 |
+| `config/outlook.json`                          | Microsoft app registration for Outlook drafts (empty = not configured)             |
+| `tests/`                                       | Unit tests (`tests/unit`) and browser tests with local fixtures (no real data)     |
+| `scripts/`                                     | Chrome Web Store packaging, store screenshots, Safari build                        |
+| `docs/`                                        | Release, store and Outlook setup guides                                            |
+| `bridge/`                                      | Claude Desktop / Claude Code connector (MCP server, packed as `.mcpb`)             |
 
 ### Contributing
 
@@ -380,6 +397,10 @@ your own studying, and respect your lecturers' choices and the Technion's rules.
 
 ## License & credits
 
+Hebrew captions use [ivrit.ai](https://www.ivrit.ai)'s Whisper model (Apache-2.0),
+[Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0) and
+[ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
+
 GNU **GPL-3.0**. See [LICENSE](LICENSE).
 
 The Panopto download and caption method (podcast stream + caption tracks from `DeliveryInfo.aspx`) follows the
@@ -409,6 +430,8 @@ Amiran (itself based on Technion+ by Maor Levy), licensed under GPL-3.0. Modific
   התפריטים.
 - **פנופטו:** הורדת ההרצאה כ־MP4, הורדת התמליל, הפיכתו לחומר לימוד עם AI, ו־**NotebookLM** לסרטון או פודקאסט
   מההרצאה.
+- **כתוביות בעברית:** כפתור "💬 תמלול וכתוביות בעברית" מתמלל הקלטה בעברית במחשב שלך ומציג כתוביות על הווידאו. ההקלטה
+  לא נשלחת לשום מקום, והתמליל משמש גם לסיכום, לכרטיסיות ול־NotebookLM.
 - **Claude שולט בלשונית:** משתפים לשונית אחת, ו־Claude Desktop קורא, לוחץ, מקליד, מוריד הקלטות ומחלץ תמלילים. יש פס
   עם כפתור "עצור", וכל הגשה או מחיקה מחכה לאישור שלך.
 - **קישורים שימושיים:** אתרי הטכניון, דיקנט הסטודנטים (מילואים, מלגות, מעונות, ייעוץ, נגישות), וקישורים למשרתי

@@ -212,3 +212,8 @@ declare const __BRAND__: {
 declare const __OUTLOOK__: {clientId: string; tenant: string};
 /** Formula-writing rules and KaTeX head tags appended to every "build a study site" prompt. */
 declare const __MATH_RULES__: string;
+/** Vite: the address of a bundled file inside the extension. */
+declare module "*.wasm?url" {
+	const url: string;
+	export default url;
+}

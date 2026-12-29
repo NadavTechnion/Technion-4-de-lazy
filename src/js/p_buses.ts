@@ -125,7 +125,7 @@ async function main() {
 	});
 	commonDOM.stationSelect.append(fragment);
 	commonDOM.stationSelect.addEventListener("change", () => refreshBusTable(storageData.bus_alerts));
-	const intervalID = setInterval(async () => {
+	const intervalID = window.setInterval(async () => {
 		clearBusTable();
 		await fetchBusData(intervalID, storageData.bus_alerts);
 	}, 3e4);

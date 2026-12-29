@@ -1,6 +1,9 @@
 // Panopto lecture page → study tools: download the video, extract the transcript, and turn it into study material
 // (AI summary / study website / flashcards + quiz / video script), a NotebookLM source, or an advanced Lemo-Opuscar film.
-// Self-contained content script (no imports).
+// Hebrew captions made on this computer live in src/asr/; Vite inlines them here, because a content script can't import.
+import {hebrewCaptions, type Captions} from "../asr/captions";
+import {fromSrt, toSrt} from "../asr/srt";
+
 (async function () {
 	if (window.top !== window.self) return;
 	const params = new URL(location.href).searchParams;
@@ -36,6 +39,7 @@
 - Word / Google Docs: כיוון פסקה מימין לשמאל.`
 		: "";
 	const RLM = "\u200F";
+	const HEBREW_SOURCE = "תמלול בעברית במחשב שלך";
 	const AI_URL: Record<Provider, ((q: string) => string) | null> = {
 		claude: (q) => (q ? `https://claude.ai/new?q=${encodeURIComponent(q)}` : "https://claude.ai/new"),
 		chatgpt: (q) => (q ? `https://chatgpt.com/?q=${encodeURIComponent(q)}` : "https://chatgpt.com/"),
@@ -134,7 +138,12 @@
 		return t || `panopto-${id!.slice(0, 8)}`;
 	}
 
+	let captions: Captions | null = null;
 	async function getTranscript(): Promise<{segments: Segment[]; source: string}> {
+		// 0) The Hebrew transcript made on this computer, when there is a full one. Panopto transcribes in English, so for
+		// a Hebrew lecture its own captions are mostly noise.
+		const own = captions?.complete();
+		if (own) return {segments: own.map((l) => ({start: Math.floor(l.from), text: l.text})), source: HEBREW_SOURCE};
 		const delivery = await deliveryInfo();
 		// 1) Panopto's caption tracks (the same request the Panopto player makes)
 		for (const c of delivery?.AvailableCaptions ?? []) {
@@ -277,11 +286,25 @@ hr{border:0;border-top:1px solid var(--d);margin:10px 0}
 .prov{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px;align-items:center;font-size:12px;color:var(--m)}
 .prov button{border:1px solid var(--d);border-radius:999px;background:var(--s2);color:var(--t);font-size:12px;font-weight:600;padding:4px 10px;cursor:pointer}
 .prov button.sel{background:var(--a);border-color:var(--a);color:#fff}
+.cc{max-height:180px;overflow:auto;border:1px solid var(--d);border-radius:8px;padding:4px;margin:0 0 10px;line-height:1.55}
+.cc[hidden]{display:none}.cc div{padding:2px 6px;border-radius:6px}.cc .on{background:var(--soft)}
+.cc bdi{color:var(--m);font-size:12px;margin-left:6px}
 code{display:inline-block;background:var(--soft);border-radius:4px;padding:2px 6px;margin:2px 0;direction:ltr;unicode-bidi:isolate;font-size:11px;word-break:break-all}
 </style>
 <div class="wrap">
  <button class="pill" id="open" aria-expanded="false" aria-controls="panel">📚 לימוד מההקלטה</button>
  <div class="panel" id="panel" role="region" aria-label="לימוד מההקלטה">
+  <h4>כתוביות בעברית</h4>
+  <div class="row">
+   <button class="b p full" id="cc_go" type="button">💬 תמלול וכתוביות בעברית</button>
+   <button class="b" id="cc_show" type="button" aria-pressed="true" hidden>כתוביות: מוצגות</button>
+   <button class="b" id="cc_srt" type="button" hidden>שמירה כ־SRT</button>
+   <button class="b full" id="cc_load" type="button">📂 טעינת תמליל מקובץ SRT</button>
+   <input id="cc_file" type="file" accept=".srt" hidden>
+  </div>
+  <div class="st" id="cc_st" role="status" aria-live="polite"></div>
+  <div class="cc" id="cc_list" lang="he" tabindex="0" role="region" aria-label="התמליל בעברית" hidden></div>
+  <hr>
   <h4>הורדה</h4>
   <div class="row">
    <button class="b" id="dl_video">⬇ הורד סרטון (MP4)</button>
@@ -480,18 +503,28 @@ code{display:inline-block;background:var(--soft);border-radius:4px;padding:2px 6
 	}
 
 	let cached: {segments: Segment[]; source: string} | null = null;
+	/** Panopto's captions without a single Hebrew word: for a Hebrew lecture, that is English recognition noise. */
+	const noiseCaptions = () =>
+		!!cached?.segments.length &&
+		cached.source !== HEBREW_SOURCE &&
+		!cached.segments.some((s) => /[א-ת]{2}/.test(s.text));
 	async function transcriptOrExplain(): Promise<string | null> {
 		status("מחלץ תמליל…");
 		cached ??= await getTranscript();
 		if (!cached.segments.length) {
 			status(
-				"להקלטה הזו אין כתוביות בפנופטו, אז אין תמליל לחלץ. אפשר להוריד את הסרטון ולתמלל אותו ב־NotebookLM.",
+				"להקלטה הזו אין כתוביות בפנופטו, אז אין תמליל לחלץ. אם ההרצאה בעברית, אפשר ליצור תמליל במחשב שלך עם ״תמלול וכתוביות בעברית״ למעלה.",
 				"err"
 			);
 			return null;
 		}
 		const words = cached.segments.reduce((n, s) => n + s.text.split(/\s+/).length, 0);
 		status(`✓ תמליל מוכן (${cached.source}, ${cached.segments.length} קטעים, ~${words} מילים)`, "ok");
+		if (noiseCaptions())
+			status(
+				"⚠ הכתוביות של Panopto כאן באנגלית. אם ההרצאה בעברית הן לא יהיו שימושיות: הפעילו קודם ״תמלול וכתוביות בעברית״ למעלה.",
+				"err"
+			);
 		return `# ${lectureTitle()}\n${location.href}\n\n${transcriptText(cached.segments)}`;
 	}
 
@@ -562,7 +595,8 @@ code{display:inline-block;background:var(--soft);border-radius:4px;padding:2px 6
 		const text = await transcriptOrExplain();
 		if (!text) return;
 		saveFile(`${safeName(lectureTitle())} - תמליל.txt`, text);
-		showNext("התמליל אצלך. סיכום מסודר של ההרצאה עם AI חוסך את הקריאה של כולו.", presetButton("summary"));
+		if (noiseCaptions()) showNext("אם ההרצאה בעברית, תמלול במחשב שלך ייתן תמליל שאפשר לקרוא.", $("cc_go"));
+		else showNext("התמליל אצלך. סיכום מסודר של ההרצאה עם AI חוסך את הקריאה של כולו.", presetButton("summary"));
 	});
 
 	for (const p of PRESETS) {
@@ -669,6 +703,101 @@ If the NotebookLM connector is not set up in Claude Code yet, stop and tell me e
 			`<b>סרטון מתקדם (Claude Code + Lemo-Opuscar):</b><br>הורדתי את התמליל והעתקתי בקשה מוכנה.<br>1. התקנה חד־פעמית בטרמינל:<br><code>claude plugin marketplace add lemomo-ai/lemo-opuscar</code><br><code>claude plugin install lemo-opuscar@lemolab</code><br>2. פתח <code>claude</code> בתיקיית ההורדות והדבק את הבקשה.<br>סרטון לוקח בערך 30–60 דקות ודורש Node 20+, ffmpeg 7+ ו־Python 3.11+.`
 		);
 		status("✓ הבקשה ל־Claude Code הועתקה", "ok");
+	});
+
+	/* ---------- Hebrew captions made on this computer ---------- */
+	const ccList = $("cc_list"),
+		ccGo = $("cc_go"),
+		ccShow = $("cc_show");
+	const ccRows = new Map<object, HTMLElement>();
+	const ccStatus = (msg: string, kind: "" | "ok" | "err" = "") => {
+		$("cc_st").textContent = msg;
+		$("cc_st").className = `st ${kind}`;
+	};
+	function paintCaptions() {
+		if (!captions) return;
+		const lines = captions.lines();
+		const wanted = new Set<object>(lines);
+		for (const [line, row] of ccRows)
+			if (!wanted.has(line)) {
+				row.remove();
+				ccRows.delete(line);
+			}
+		// Lines arrive one at a time and in order inside each part, so only new ones are inserted.
+		lines.forEach((line, i) => {
+			if (ccRows.has(line)) return;
+			const row = document.createElement("div");
+			const time = document.createElement("bdi");
+			time.textContent = fmt(line.from);
+			row.append(time, line.text);
+			ccList.insertBefore(row, ccList.children[i] ?? null);
+			ccRows.set(line, row);
+		});
+		const has = lines.length > 0;
+		ccList.hidden = ccShow.hidden = $("cc_srt").hidden = !has;
+		ccGo.textContent = captions.running()
+			? "⏹ עצירת התמלול"
+			: captions.complete()
+				? "💬 תמלול מחדש"
+				: "💬 תמלול וכתוביות בעברית";
+		if (captions.complete() && cached?.source !== HEBREW_SOURCE) {
+			// The tools below pick up the Hebrew transcript from now on, so an earlier warning is out of date.
+			cached = null;
+			status("");
+			hideNext();
+		}
+	}
+	captions = await hebrewCaptions(id, lectureTitle, {
+		status: ccStatus,
+		changed: paintCaptions,
+		now: (line) => {
+			ccList.querySelector(".on")?.classList.remove("on");
+			const row = line && ccRows.get(line);
+			if (!row) return;
+			row.classList.add("on");
+			ccList.scrollTop = row.offsetTop - ccList.offsetTop - ccList.clientHeight / 2;
+		},
+	});
+	if (captions.complete()) ccStatus("תמליל שמור מהפעם הקודמת.", "ok");
+	paintCaptions();
+	// Two clicks when something real is at stake: the first model download, or replacing a finished transcript.
+	let confirmed = false;
+	ccGo.addEventListener("click", async () => {
+		if (captions!.running()) return captions!.stop();
+		const {he_captions_ready} = await chrome.storage.local.get({he_captions_ready: false});
+		const warn = captions!.complete()
+			? "תמלול חדש יחליף את התמליל השמור. לחצו שוב להתחלה."
+			: he_captions_ready
+				? ""
+				: "בפעם הראשונה יורד מודל של כ־565MB מ־Hugging Face ונשמר בדפדפן. התמלול עצמו רץ במחשב שלך וההקלטה לא נשלחת לשום מקום. לחצו שוב להתחלה.";
+		if (warn && !confirmed) {
+			confirmed = true;
+			return ccStatus(warn);
+		}
+		confirmed = false;
+		await captions!.start();
+		if (captions!.complete()) void chrome.storage.local.set({he_captions_ready: true});
+	});
+	ccShow.addEventListener("click", () => {
+		const on = !captions!.visible();
+		captions!.setVisible(on);
+		ccShow.setAttribute("aria-pressed", String(on));
+		ccShow.textContent = on ? "כתוביות: מוצגות" : "כתוביות: מוסתרות";
+	});
+	$("cc_srt").addEventListener("click", () => {
+		saveFile(`${safeName(lectureTitle())}.srt`, toSrt(captions!.lines()));
+	});
+
+	$("cc_load").addEventListener("click", () => $("cc_file").click());
+	$("cc_file").addEventListener("change", async () => {
+		const input = $<HTMLInputElement>("cc_file");
+		const file = input.files?.[0];
+		input.value = "";
+		if (!file) return;
+		const lines = fromSrt(await file.text());
+		if (!lines.length) return ccStatus("לא נמצאו כתוביות בקובץ הזה.", "err");
+		await captions!.use(lines);
+		ccStatus(`✓ נטענו ${lines.length} שורות מהקובץ.`, "ok");
 	});
 
 	(document.body ?? document.documentElement).appendChild(host);

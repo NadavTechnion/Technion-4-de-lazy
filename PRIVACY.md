@@ -30,7 +30,7 @@ only call the read and create-draft endpoints, so **it never sends, forwards or 
   also revoke the app at myapps.microsoft.com or account.live.com/consent/Manage.
 - Microsoft handles the sign-in and your mailbox under its own privacy policy. The extension's author receives nothing.
 
-_Last updated: 9 December 2026 (v1.14.0)_
+_Last updated: 29 December 2026 (v1.15.0)_
 
 **Short version: your data stays in your browser.**
 
@@ -57,6 +57,10 @@ _Last updated: 9 December 2026 (v1.14.0)_
 - **Third-party data fetched by features you use:** real-time bus arrivals (curlbus.app) and course histograms
   (CheeseFork). These requests contain no personal data. Icons in the popup's links tab are bundled with the
   extension or drawn locally as a letter badge, so no icon service is contacted.
+- **Hebrew captions.** Off until you press "תמלול וכתוביות בעברית". The recording's audio is read from Panopto into the
+  browser's memory and transcribed on your own computer; it is not saved as a file and not sent to anyone. The first
+  use downloads the speech model from huggingface.co (which, like any web request, reveals your IP address to it) and
+  keeps it in the browser's cache. The finished transcript is kept in local extension storage (the last 40 recordings).
 - **Recordings list.** The "הקלטות" page uses a public list of Panopto recordings per course, kept in an IBM Cloudant
   database run by the original Technion++ project. The extension downloads that list in the background about once
   every 30 days, and when you search the recordings page while your copy is more than a week old. The request only
@@ -81,5 +85,5 @@ Questions: open an issue on the project's GitHub repository.
 # מדיניות פרטיות (בקצרה)
 
 הנתונים שלך נשארים בדפדפן שלך. פרטי ההתחברות נשמרים מקומית ונשלחים רק לאתרי הטכניון לצורך התחברות. אין שרתים, אין
-מעקב ואין אנליטיקה. רשימת ההקלטות הציבורית מתעדכנת ברקע בערך פעם ב־30 יום משרת של פרויקט Technion++ המקורי, בלי מידע אישי. כפתור ה־AI שולח את תוכן הדף רק כשלוחצים עליו, ורק לשירות שבחרת, ומספרי זהות מוסתרים כברירת
+מעקב ואין אנליטיקה. רשימת ההקלטות הציבורית מתעדכנת ברקע בערך פעם ב־30 יום משרת של פרויקט Technion++ המקורי, בלי מידע אישי. תמלול הקלטות לעברית רץ במחשב שלך, וההקלטה לא נשלחת לשום מקום. כפתור ה־AI שולח את תוכן הדף רק כשלוחצים עליו, ורק לשירות שבחרת, ומספרי זהות מוסתרים כברירת
 מחדל. החיבור ל-Outlook (לשמירת טיוטות) הוא לא חובה ופועל רק אחרי הסכמה: הוא קורא רק מייל שבחרת, שומר טיוטות בלבד ולעולם לא שולח מייל. הסרת התוסף מוחקת את כל המידע שלו.

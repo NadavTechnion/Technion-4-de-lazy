@@ -116,7 +116,9 @@ before uploading; don't upload edited or staged screenshots that show features t
 **Single purpose:** "Study helper for Technion students: signs in to Technion sites, gathers assignments and course
 material, and adds study tools to Technion, Panopto and Outlook web pages."
 
-**Remote code:** No. All code is in the package (pdf.js and the CheeseFork script are bundled, not fetched). The
+**Remote code:** No. All code is in the package (pdf.js, the CheeseFork script, Transformers.js and ONNX Runtime's
+WebAssembly are bundled, not fetched; `'wasm-unsafe-eval'` is there to run that bundled WebAssembly). The Hebrew captions
+download model weights from huggingface.co, which are data, not code. The
 "build a study site" prompts contain a KaTeX `<script>` tag (jsDelivr, pinned, with `integrity`) as **text for the AI**
 to put in the HTML page it writes; the extension never loads or runs it.
 
