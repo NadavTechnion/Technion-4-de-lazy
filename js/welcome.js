@@ -1,0 +1,1 @@
+import{r as e}from"./utils-sh-oe3v1.js";var{theme:t}=await chrome.storage.local.get({theme:`auto`});e(t),document.getElementById(`open_options`)?.addEventListener(`click`,()=>chrome.runtime.openOptionsPage());

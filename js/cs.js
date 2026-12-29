@@ -1,0 +1,12 @@
+(async function(){function e(){let e=document.querySelectorAll(`center > br + table > tbody > tr`);if(e[1].getAttribute(`bgcolor`)!==`yellow`){e[0].appendChild(document.createElement(`th`)).textContent=`אתר הקורס`,e[e.length-1].children[0].setAttribute(`colspan`,`4`);let t=new DOMParser().parseFromString(`<table>
+            <td style="text-align: center; vertical-align: middle;">
+                <a class="tp_link" title="חץ לאתר הקורס"/>
+            </td>
+        </table>`,`text/html`).querySelector(`td`),n=document.createElement(`style`);n.textContent=`.tp_link {
+  display: inline-block; width: 31px; height: 14px; 
+  background-image: url('data:image/gif;base64,R0lGODlhHwAOALMOAP98AP+VAv9tAP9+Av+SAP+xAf/OAf+sAP/nAP/IAP/4AP/jAP/3AP//AAAAAAAAACH5BAEAAA4ALAAAAAAfAA4AAARV0MlJq70i372B/x4nEmRpkiJ1rGzrrlwiz3RtJ9Wi73zv94ygcEgsGoWNpHLJbDqVFYV0Sq1aqxyEdsvtehGpiWFMLpvH4UthzW6v06KAfC6Hwwf4CAA7');
+  background-repeat: no-repeat; background-position: center; background-size: contain;
+  overflow: hidden; border: none;
+} .tp_link:hover {
+  background-color: transparent;
+}`;let r=window.location.toString().split(`settings_courses/`)[1];for(let n=1;n<e.length-1;n++){let i=t.cloneNode(!0);i.querySelector(`a`).href=`https://grades.cs.technion.ac.il/${e[n].children[0].textContent}/${r}`,e[n].append(i)}document.head.append(n)}}function t(){let e=document.querySelector(`a.ics`);if(!e)return;let t=e.href.slice(-14),n=document.createElement(`a`),r=document.querySelector(`div.ics`);n.className=`tplus_download`,n.textContent=`העתק סיסמת יומן`,n.addEventListener(`click`,async()=>{try{await navigator.clipboard.writeText(t),n.textContent=`הסיסמה הועתקה בהצלחה!`}catch(e){n.textContent=`התרחשה שגיאה בהעתקה.`,console.error(`TPP: failed to copy cs ics password`,e)}}),r.prepend(n)}function n(){let e=document.querySelector(`div > table > tbody > tr > td > span`),t=[...document.querySelectorAll(`div > table > tbody > tr > td > div > a`),e];for(let e of t)e.textContent+=` - ${document.querySelector(`#c${e.textContent} span.black-text > strong`).textContent}`,e.setAttribute(`style`,"{white-space: nowrap; max-width: calc((90vw - 350px) / ${courseTabs.length + 1}); text-overflow: ellipsis; overflow-x: hidden; display: block; min-width: 9ch;}".replace(/[{}]/g,``))}let r=window.location.toString().split(`/`)[3];r===`settings_courses`?e():r===`settings_auto_update`?t():/\d{8}/.test(r)&&n()})();
