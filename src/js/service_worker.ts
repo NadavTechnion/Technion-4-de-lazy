@@ -1,6 +1,7 @@
 import {reverseString, xorStrings, calculateBuses, safePath} from "./utils.js";
 import "./ai_bridge.js";
 import {POMO_ALARM, onPomoAlarm} from "./pomo.js";
+import {SELF_UPDATE_ALARM, installSelfUpdate} from "./self_update.js";
 import {PLAN_ALARM, PLAN_CHECK, PLAN_SNOOZE, installPlanListeners, onPlanAlarm} from "./planner_alarms.js";
 
 // This module is also imported by some extension pages (options, calendars…) for its helper functions.
@@ -1020,6 +1021,8 @@ if (IS_BACKGROUND)
 				break;
 			case "tfdl_reconnect":
 				break; // handled in ai_bridge.ts
+			case SELF_UPDATE_ALARM:
+				break; // handled in self_update.ts
 			case POMO_ALARM:
 				await onPomoAlarm();
 				break;
@@ -1036,7 +1039,11 @@ if (IS_BACKGROUND)
 if (IS_BACKGROUND)
 	chrome.runtime.onInstalled.addListener(async (details) => {
 		if (details.reason === "install") await chrome.tabs.create({url: "html/welcome.html"});
-		else if (details.reason === "update") await chrome.tabs.create({url: "html/release_notes.html"});
+		else if (details.reason === "update") {
+			const {tfdl_self_updated} = await chrome.storage.local.get({tfdl_self_updated: false});
+			await chrome.storage.local.remove("tfdl_self_updated");
+			await chrome.tabs.create({url: "html/release_notes.html", active: !tfdl_self_updated});
+		}
 
 		// These upgrade steps are for people coming from Technion++ 4.x. Our own versions restarted at 1.x, so a plain
 		// string comparison ("1.4.0" < "4.5.0") used to rerun them on every update: resetting the theme, renumbering
@@ -1092,5 +1099,6 @@ if (IS_BACKGROUND)
 	});
 
 if (IS_BACKGROUND) chrome.runtime.onStartup.addListener(TE_startExtension);
+if (IS_BACKGROUND) installSelfUpdate();
 // Opt-in study reminders (planner_alarms.ts): notification clicks, snooze, test, reschedule on startup/changes.
 if (IS_BACKGROUND) installPlanListeners();

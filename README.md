@@ -284,6 +284,16 @@ for every Technion site** and **quick search** in the popup.
 
 To update, unzip the new version over the same folder and click **↻ Reload** on `chrome://extensions`.
 
+**Automatic updates on a Mac.** Run this once in Terminal and follow its instructions:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NadavTechnion/Technion-4-de-lazy/hebrew-captions/scripts/auto-update-mac.sh -o /tmp/auto-update-mac.sh && bash /tmp/auto-update-mac.sh
+```
+
+It keeps the folder in step with this repository's `release` branch and the extension reloads itself when idle. Everything
+published there runs in your browser. Add `uninstall` at the end to remove it. Maintainers publish with
+`scripts/publish-update.sh`.
+
 ### 📱 iPhone, iPad, Android and other browsers
 
 The same extension runs outside desktop Chrome too:

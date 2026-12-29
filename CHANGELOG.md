@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.15.2
+
+- **Automatic updates for "Load unpacked" copies on a Mac.** `scripts/auto-update-mac.sh` keeps the extension's folder in
+  step with the `release` branch (a small background job, once an hour), and the extension reloads itself into the new
+  version when nothing is playing, being transcribed or open. Copies from the Chrome Web Store are not affected.
+- `scripts/publish-update.sh` checks, builds and pushes a version to that branch.
+
 ## 1.15.1
 
 - **Captions appear while the lecture is being transcribed.** One click starts. Transcription follows the player: it

@@ -766,8 +766,15 @@ If the NotebookLM connector is not set up in Claude Code yet, stop and tell me e
 		ccStatus(
 			"בפעם הראשונה יורד מודל של כ־565MB מ־Hugging Face ונשמר בדפדפן. התמלול רץ במחשב שלך וההקלטה לא נשלחת לשום מקום."
 		);
+	// self_update.ts asks before it reloads the extension, which would cut this page off from it.
+	chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+		if (message?.type !== "tfdl_busy") return;
+		const playing = Array.from(document.querySelectorAll("video")).some((v) => !v.paused && !v.ended);
+		sendResponse({busy: playing || captions!.running()});
+	});
 	let confirmed = false;
 	ccGo.addEventListener("click", async () => {
+		if (!chrome.runtime?.id) return ccStatus("התוסף התעדכן בינתיים. רעננו את הדף כדי להמשיך.", "err");
 		if (captions!.running()) return captions!.stop();
 		// One click starts. Only replacing a finished transcript (maybe a corrected one) takes a second.
 		if (captions!.complete() && !confirmed) {
