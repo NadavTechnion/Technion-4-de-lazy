@@ -1,10 +1,9 @@
-// Course vocabulary for the Hebrew captions: which terms to expect (given to the model up front) and fixes for words
-// the compressed model keeps getting wrong. To support another subject, add an entry to TOPICS.
+// Course vocabulary for the Hebrew captions: fixes for words the compressed model keeps getting wrong.
+// To support another subject, add an entry to TOPICS.
 type Fix = [RegExp, string | ((match: string, ...groups: string[]) => string)];
 type Topic = {
 	/** Matched against the recording's title and its slide headings. */
 	test: RegExp;
-	terms: string;
 	fixes: Fix[];
 };
 
@@ -49,8 +48,11 @@ const GENERAL: Fix[] = [
 const EXPLORE = "אקספ[א-ת]*|[Ee]xploration";
 const TOPICS: Topic[] = [
 	{
+		test: /\bMPI\b|message passing|distributed programming/i,
+		fixes: [[/\bmes+h?[ae](?:s|ge)s? passing\b/gi, "message passing"]],
+	},
+	{
 		test: /\bRL\b|reinforcement|q-?learning/i,
-		terms: "Reinforcement Learning, ה-RL, MDP, הסוכן, תגמול, מדיניות, Passive RL, Active RL, model-free, model-based, Monte Carlo estimation, first visit, every visit, Temporal Difference, TD(0), ADP, משוואת בלמן, exploration vs exploitation, Q-learning, epsilon-greedy, argmax, אפיזודה, פסאודו-קוד",
 		fixes: [
 			[word("([ובלהמ])?(?:אקטיב(?:ר|רל)?|EcTive)[ -]?(?:ה?רל|ר-אל|RL)?"), english("Active RL")],
 			[word("([ובלהמ])?פא?סיב(?:ר|רל)?[ -]?(?:ה?רל|ר-אל|RL)?"), english("Passive RL")],
@@ -84,19 +86,9 @@ const TOPICS: Topic[] = [
 	},
 ];
 
-export type Vocabulary = {hint: string; fix: (text: string) => string};
-
-export function vocabularyFor(title: string, headings: string[]): Vocabulary {
+/** A function that fixes one line of a recording's transcript. */
+export function termFixer(title: string, headings: string[]): (text: string) => string {
 	const everything = [title, ...headings].join(" ");
-	const topics = TOPICS.filter((t) => t.test.test(everything));
-	const fixes = [...GENERAL, ...topics.flatMap((t) => t.fixes)];
-	const slides = headings.map((h) => (h.match(/[A-Za-z][A-Za-z -]{6,}/)?.[0] ?? "").trim()).filter(Boolean);
-	const course = title
-		.replace(/[\d-]{4,}/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-	return {
-		hint: [...new Set([course, ...topics.map((t) => t.terms), ...slides])].filter(Boolean).join(", ").slice(0, 420),
-		fix: (text) => fixes.reduce((s, [from, to]) => s.replace(from, to as string), text),
-	};
+	const fixes = [...GENERAL, ...TOPICS.filter((t) => t.test.test(everything)).flatMap((t) => t.fixes)];
+	return (text) => fixes.reduce((s, [from, to]) => s.replace(from, to as string), text);
 }

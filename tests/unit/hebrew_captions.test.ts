@@ -2,9 +2,17 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {audioBetween, audioIndex, readMoov, type RangeReader} from "../../src/asr/mp4_audio.ts";
-import {applyTimestampRules, stepWindow, tokensToLines} from "../../src/asr/whisper_decode.ts";
+import {
+	applyTimestampRules,
+	collapseRepeats,
+	isLooping,
+	isSettled,
+	stepWindow,
+	tokensToLines,
+} from "../../src/asr/whisper_decode.ts";
+import {Coverage} from "../../src/asr/coverage.ts";
 import {fromSrt, toSrt} from "../../src/asr/srt.ts";
-import {vocabularyFor} from "../../src/asr/hebrew_fixes.ts";
+import {termFixer} from "../../src/asr/hebrew_fixes.ts";
 
 /* ---------- a tiny MP4: 8 audio samples of 0.5s in 4 chunks, separated by "video" bytes ---------- */
 const be = (...v: number[]) => v.flatMap((x) => [(x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255]);
@@ -143,7 +151,7 @@ test("tokens become timed lines, without direction marks, special tokens or empt
 	]);
 });
 
-test("the last line of a window is redone in the next one, except at the end of the recording", () => {
+test("a line cut by the window's edge is redone from its start, except at the end", () => {
 	const lines = [
 		{from: 0, to: 12, text: "א"},
 		{from: 24, to: 30, text: "ב"},
@@ -151,10 +159,65 @@ test("the last line of a window is redone in the next one, except at the end of 
 	assert.deepEqual(stepWindow(lines, 30, false), {keep: [lines[0]], advance: 24});
 	assert.deepEqual(stepWindow(lines, 30, true), {keep: lines, advance: 30});
 	assert.deepEqual(stepWindow([lines[1]], 30, false), {keep: [lines[1]], advance: 30});
+	assert.deepEqual(stepWindow([], 30, false), {keep: [], advance: 30});
+});
+
+test("a line that ends well before the edge is shown at once, and is never taken back", () => {
+	const lines = [
+		{from: 0, to: 12, text: "א"},
+		{from: 12, to: 27, text: "ב"},
+	];
+	assert.ok(lines.every((l) => isSettled(l, 30)));
+	assert.deepEqual(stepWindow(lines, 30, false), {keep: lines, advance: 27});
+	assert.deepEqual(stepWindow(lines.slice(0, 1), 30, false), {keep: lines.slice(0, 1), advance: 30}, "then silence");
+	assert.ok(!isSettled({from: 24, to: 29.5, text: "ג"}, 30));
+});
+
+test("a stuck model is caught early, and people repeating themselves are not", () => {
+	const words = Array.from({length: 40}, (_, i) => 1000 + i);
+	const say = (phrase: number[], times: number) => [...words, ...Array(times).fill(phrase).flat()];
+	assert.ok(isLooping(say([7, 8, 9, 10], 6)), "We'll see, ×6");
+	assert.ok(isLooping(say([5], 6)), "one word");
+	assert.ok(isLooping(say(words.slice(0, 12), 5).slice(0, -3)), "a long phrase");
+	assert.ok(
+		isLooping([...words, ...Array.from({length: 6}, (_, i) => [TS(i), 7, 8, 9, TS(i + 1)]).flat()]),
+		"across lines"
+	);
+	assert.ok(!isLooping(words));
+	assert.ok(!isLooping(say([5, 6], 4)), "מאוד מאוד מאוד מאוד");
+	assert.ok(!isLooping(say([5, 6, 7, 8, 9], 3)), "משפרים, משערכים ×3");
+	assert.ok(!isLooping([]));
+});
+
+test("repeats that slip through are shown once", () => {
+	assert.equal(collapseRepeats(`and ${"We'll see, ".repeat(30)}We'll`), "and We'll see, We'll");
+	assert.equal(collapseRepeats("אותה ".repeat(20)), "אותה");
+	assert.equal(collapseRepeats("זה מאוד מאוד מאוד נוקשה"), "זה מאוד מאוד מאוד נוקשה");
+	assert.equal(collapseRepeats("שלום לכולם"), "שלום לכולם");
+});
+
+/* ---------- what to transcribe next ---------- */
+test("transcription follows playback, jumps with it, and fills in the rest at the end", () => {
+	const c = new Coverage(100);
+	assert.deepEqual(c.next(40), {from: 40, to: 100});
+	c.add(40, 52);
+	assert.deepEqual(c.next(45), {from: 52, to: 100}, "keeps going from where it got to");
+	assert.deepEqual(c.next(80), {from: 80, to: 100}, "a jump forward");
+	c.add(80, 100);
+	assert.deepEqual(c.next(45), {from: 52, to: 80}, "only up to the part already done");
+	c.add(52, 80.2);
+	assert.deepEqual(c.next(45), {from: 0, to: 40}, "then the beginning");
+	assert.deepEqual(c.next(10), {from: 10, to: 40}, "a jump back");
+	c.add(10, 40);
+	assert.deepEqual(c.next(45), {from: 0, to: 10});
+	c.add(0, 9.8);
+	assert.equal(c.next(45), null);
+	assert.ok(c.fraction() > 0.99);
+	assert.equal(c.at(100), null);
 });
 
 /* ---------- vocabulary ---------- */
-const RL = vocabularyFor("Intro To AI - 236501 - Tutorial 09", ["Passive-RL vs", "Q-learning", "שקף"]);
+const RL = termFixer("Intro To AI - 236501 - Tutorial 09", ["Passive-RL vs", "Q-learning", "שקף"]);
 
 test("course terms are fixed when the slides are about the subject", () => {
 	for (const [heard, meant] of [
@@ -168,18 +231,17 @@ test("course terms are fixed when the slides are about the subject", () => {
 		["לעבר V-סטאר ול-Py-סטאר", "לעבר V* ול-π*"],
 		["איך להעניץ אותם בפסודוקות", "איך להריץ אותם בפסאודו-קוד"],
 	])
-		assert.equal(RL.fix(heard), meant);
-	assert.match(RL.hint, /^Intro To AI.*Q-learning/);
-	assert.ok(RL.hint.length <= 420);
+		assert.equal(RL(heard), meant);
+	const mpi = termFixer("Conccurent and distributed programming-tutorial 7", ["Message Passing"]);
+	assert.equal(mpi("אז כמובן, MESHAS PASSING יהיה יותר"), "אז כמובן, message passing יהיה יותר");
 });
 
 test("ordinary Hebrew is left alone, and subject fixes don't leak into other courses", () => {
 	for (const s of ["בתרגיל יש אקטיבציה ומדינה אחת", "המודל בייסיק", "direct utility estimation", "פסיבי ואקטיבי"])
-		assert.equal(RL.fix(s), s);
-	const other = vocabularyFor("מבוא להיסטוריה", ["מדינות אירופה"]);
-	assert.equal(other.fix("שתי מדינות ומוצב אחד"), "שתי מדינות ומוצב אחד");
-	assert.equal(other.fix("צריך להעניץ את זה"), "צריך להריץ את זה");
-	assert.equal(other.hint, "מבוא להיסטוריה");
+		assert.equal(RL(s), s);
+	const other = termFixer("מבוא להיסטוריה", ["מדינות אירופה"]);
+	assert.equal(other("שתי מדינות ומוצב אחד"), "שתי מדינות ומוצב אחד");
+	assert.equal(other("צריך להעניץ את זה"), "צריך להריץ את זה");
 });
 
 /* ---------- SRT ---------- */

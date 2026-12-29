@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.15.1
+
+- **Captions appear while the lecture is being transcribed.** One click starts. Transcription follows the player: it
+  begins at the current position once the model is ready, moves with you when you jump, and fills in the rest later.
+  Each line is shown as soon as it is recognised, and a note over the video says when a moment isn't ready yet.
+- **Fixed: captions stuck on one phrase** ("We'll see, We'll see, We'll see…") or in invented English. The model was
+  given the slide titles as a hint, and English titles threw it off. It gets no hint now. If it still gets stuck, that is
+  noticed within a few words, and the stretch is transcribed again in a way that can't loop.
+- A caption can no longer grow over the slide.
+
 ## 1.15.0
 
 - **💬 Hebrew captions for Panopto, made on your computer.** Panopto transcribes in English, so Hebrew lectures got
@@ -10,8 +20,8 @@
   flashcards, "explain what's on screen" and NotebookLM all get the Hebrew transcript. When only English captions exist,
   the panel says so instead of reporting a ready transcript.
 - The transcript is kept in the browser (the last 40 recordings), can be saved as SRT, and a corrected SRT can be loaded.
-- Course terms are given to the model from the slide headings, and common mistakes are fixed afterwards. Subject lists
-  live in `src/asr/hebrew_fixes.ts` (reinforcement learning so far).
+- Common mistakes in course terms are fixed afterwards, by subject (`src/asr/hebrew_fixes.ts`; reinforcement learning so
+  far).
 - The recording is read into memory only: it is not saved as a file and not sent anywhere. The first use downloads the
   model (about 565 MB) from Hugging Face, after a second click to confirm.
 - New manifest entry: `'wasm-unsafe-eval'` for extension pages, needed to run the bundled WebAssembly. No new

@@ -8,6 +8,7 @@ Needs: pip install onnx, and ffmpeg.
 Run:  CHROME=<Chrome for Testing / Chromium> python3 tests/e2e_hebrew_captions.py
 """
 import asyncio, json, os, re, shutil, subprocess, sys, tempfile
+from contextlib import asynccontextmanager
 from playwright.async_api import async_playwright
 from asr_fixture import files
 
@@ -56,7 +57,18 @@ def test_video():
 
 
 async def main():
-    video, model, ext = test_video(), files("quantized"), test_build()
+    video, ext = test_video(), test_build()
+    await captions(video, files("quantized"), ext)
+    await stuck_model(video, files("quantized", stuck=True), ext)
+    print(json.dumps(R, ensure_ascii=False, indent=1))
+    bad = [k for k, v in R.items() if not v["pass"]]
+    print("FAILED:" if bad else "ALL PASS", ", ".join(bad))
+    sys.exit(bool(bad))
+
+
+@asynccontextmanager
+async def viewer(video, model, ext):
+    """A browser with the extension, on an invented recording."""
     outside, model_hits = [], []
 
     async def serve_video(route):
@@ -110,6 +122,26 @@ async def main():
         root = pg.locator("#tfdl-study-root")
         await root.locator("#open").click()
         await pg.wait_for_function("document.getElementById('primaryVideo').readyState >= 1")
+        try:
+            yield pg, sw, root, logs, model_hits, outside
+        finally:
+            await ctx.close()
+
+
+async def stuck_model(video, model, ext):
+    async with viewer(video, model, ext) as (pg, sw, root, *_):
+        await root.locator("#cc_go").click()
+        await pg.wait_for_function(
+            "/^✓|נעצר|לא זוהה/.test(document.getElementById('tfdl-study-root').shadowRoot.getElementById('cc_st').textContent)", timeout=240000)
+        key = f"he_captions_{ID}"
+        rows = (await sw.evaluate(f"chrome.storage.local.get('{key}')")).get(key) or []
+        ok("S_a_stuck_model_is_stopped_and_its_repeats_never_shown",
+           (await root.locator("#cc_st").inner_text()).startswith("✓") and any(r[2] == "שלום לכולם" for r in rows)
+           and max(len(r[2]) for r in rows) < 40, [len(rows), rows[:3], max((len(r[2]) for r in rows), default=None)])
+
+
+async def captions(video, model, ext):
+    async with viewer(video, model, ext) as (pg, sw, root, logs, model_hits, outside):
 
         # ---- before: Panopto's own captions are English noise, and the panel says so
         async with pg.expect_download() as d:
@@ -119,19 +151,31 @@ async def main():
         ok("A_without_hebrew_uses_panopto_and_warns",
            "Wash back" in text and "באנגלית" in await root.locator("#st").inner_text() and "בעברית" in suggestion, suggestion)
 
-        # ---- the first click only explains the download
+        # ---- the panel explains the download, and one click starts
         await pg.evaluate("document.getElementById('primaryVideo').currentTime = 200")
-        await root.locator("#cc_go").click()
         note = await root.locator("#cc_st").inner_text()
-        await pg.wait_for_timeout(500)
-        ok("B_first_click_asks_before_downloading", "565MB" in note and not model_hits, note)
-
-        # ---- transcribe
+        ok("B_download_explained_before_the_click", "565MB" in note and not model_hits, note)
+        # From here on, note every caption shown over the video and every line, in order of arrival.
+        await pg.evaluate("""() => { window.seen = []; window.order = [];
+          const list = document.getElementById('tfdl-study-root').shadowRoot.getElementById('cc_list');
+          new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { const [a, b] = n.querySelector('bdi').textContent.split(':'); window.order.push(a * 60 + +b); }))).observe(list, {childList: true});
+          setInterval(() => { const c = document.getElementById('tfdl-he-captions'); if (c && c.style.display !== 'none' && window.seen.at(-1) !== c.textContent) window.seen.push(c.textContent); }, 30); }""")
         await root.locator("#cc_go").click()
-        await pg.wait_for_function(
-            "document.getElementById('tfdl-study-root').shadowRoot.getElementById('cc_list').children.length > 0", timeout=60000)
-        first = await root.locator("#cc_list bdi").first.inner_text()
-        ok("C_starts_near_the_playback_position", first in ("03:15", "03:14"), first)
+        await pg.wait_for_function("window.order.length > 0", timeout=60000)
+        first = await pg.evaluate("window.order[0]")
+        ok("C_starts_at_the_playback_position", first == 200, first)
+
+        # ---- captions show up over the video while the rest is still being transcribed
+        await pg.wait_for_function("window.seen.includes('שלום לכולם')", timeout=10000)
+        busy = "עצירת" in await root.locator("#cc_go").inner_text()
+        seen = await pg.evaluate("window.seen")
+        ok("C_caption_shown_while_transcribing", busy and seen[0].startswith("טוען") and "מתמלל…" not in seen[-1:], seen)
+
+        # ---- a jump takes the transcription along
+        await pg.evaluate("window.mark = window.order.length; document.getElementById('primaryVideo').currentTime = 350")
+        await pg.wait_for_function("window.order.slice(window.mark).includes(350)", timeout=10000)
+        order = await pg.evaluate("window.order.slice(window.mark)")
+        ok("C_follows_a_jump", order.index(350) <= 3 and max(order[: order.index(350)], default=0) < 300, order[:6])
         await pg.wait_for_function(
             "/^✓|נעצר|לא זוהה/.test(document.getElementById('tfdl-study-root').shadowRoot.getElementById('cc_st').textContent)", timeout=180000)
         done = await root.locator("#cc_st").inner_text()
@@ -141,7 +185,7 @@ async def main():
         starts = [r[0] for r in rows]
         gaps = [round(b[0] - a[1], 2) for a, b in zip(rows, rows[1:])]
         ok("E_saved_in_order_and_covers_everything",
-           rows and starts == sorted(starts) and starts[0] < 1 and rows[-1][1] > SECONDS - 12 and max(gaps) < 13,
+           rows and starts == sorted(starts) and starts[0] < 1 and rows[-1][1] > SECONDS - 12 and max(gaps) < 1.5,
            [len(rows), starts[:4], rows[-1:], max(gaps, default=None)])
         ok("F_terms_fixed_from_slide_headings", any(r[2] == "היום Active RL" for r in rows) and not any("אקטיברל" in r[2] for r in rows))
         ok("G_old_warning_cleared", "באנגלית" not in await root.locator("#st").inner_text())
@@ -211,12 +255,6 @@ async def main():
         stored = (await sw.evaluate(f"chrome.storage.local.get('{key}')")).get(key)
         ok("Q_a_corrected_srt_can_be_loaded", stored == [[1, 4, "שורה מתוקנת"]], stored)
         ok("P_no_other_hosts", not outside, sorted(set(outside))[:5])
-        await ctx.close()
-
-    print(json.dumps(R, ensure_ascii=False, indent=1))
-    bad = [k for k, v in R.items() if not v["pass"]]
-    print("FAILED:" if bad else "ALL PASS", ", ".join(bad))
-    sys.exit(bool(bad))
 
 
 asyncio.run(main())

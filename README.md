@@ -90,7 +90,7 @@ Panopto's automatic captions are English, so for a Hebrew lecture they are noise
 **"💬 תמלול וכתוביות בעברית"** transcribes the recording on your own computer and shows real Hebrew captions over the
 video.
 
-- Starts from where you are watching, so the first lines appear within seconds. On an 8-core Apple Silicon Mac it ran about 5 times
+- Captions appear while it works: it starts where you are watching, follows you when you jump, and fills in the rest. On an 8-core Apple Silicon Mac it ran about 5 times
   faster than real time, enough to stay ahead of 2x playback.
 - The transcript then feeds the panel's other tools: summary, study site, flashcards, NotebookLM.
 - Saved in the browser; export it as SRT, fix it, and load it back.

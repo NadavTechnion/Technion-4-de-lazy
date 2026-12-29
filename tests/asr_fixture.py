@@ -12,7 +12,7 @@ from onnx import TensorProto as T, helper as h, numpy_helper as nh
 VOCAB, HEADS, DIM, MELS = 51866, 2, 8, 128
 EOT, SOT, HE, TRANSCRIBE, PREV, NOTS = 50257, 50258, 50279, 50360, 50362, 50364
 ts = lambda sec: NOTS + 1 + round(sec / 0.02)
-WORDS = {300: "שלום", 301: "\u0120לכולם", 302: "\u0120היום", 303: "\u0120אקטיברל", 304: "\u0120נמשיך"}
+WORDS = {300: "שלום", 301: "\u0120לכולם", 302: "\u0120היום", 303: "\u0120אקטיברל", 304: "\u0120נמשיך", 305: "\u0120We'll", 306: "\u0120see,"}
 # Two lines, then a third that touches the window's edge (so it must be redone by the next window).
 SCRIPT = [TRANSCRIBE, ts(0), 300, 301, ts(8), ts(8.02), 302, 303, ts(20), ts(20.02), 304, ts(29), EOT]
 
@@ -46,10 +46,12 @@ def encoder():
     )
 
 
-def decoder():
+def decoder(stuck):
     following = np.full(VOCAB, EOT, np.int64)
     for a, b in zip(SCRIPT, SCRIPT[1:]):
         following[a] = b
+    if stuck:  # "... We'll see, We'll see, We'll see," until someone stops it
+        following[ts(8.02)], following[305], following[306] = 305, 306, 305
     past = lambda side, k: f"past_key_values.0.{side}.{k}"
     cache = [(s, k) for s in ("decoder", "encoder") for k in ("key", "value")]
     nodes = [
@@ -102,8 +104,9 @@ def model_bytes(graph):
     return m.SerializeToString()
 
 
-def files(suffix):
-    """{path in the model repository: bytes}. `suffix` is the dtype part of the model file names."""
+def files(suffix, stuck=False):
+    """{path in the model repository: bytes}. `suffix` is the dtype part of the model file names; a `stuck` model falls
+    into a loop in every window, as the real one sometimes does."""
     _, table = byte_level("")
     vocab = {c: b for b, c in table.items()} | {byte_level(w)[0]: i for i, w in WORDS.items()}
     special = {EOT: "<|endoftext|>", SOT: "<|startoftranscript|>", HE: "<|he|>", TRANSCRIBE: "<|transcribe|>",
@@ -143,5 +146,5 @@ def files(suffix):
         "tokenizer.json": json.dumps(tokenizer).encode(),
         "tokenizer_config.json": json.dumps({"tokenizer_class": "WhisperTokenizer", "model_max_length": 448}).encode(),
         f"onnx/encoder_model_{suffix}.onnx": model_bytes(encoder()),
-        f"onnx/decoder_model_merged_{suffix}.onnx": model_bytes(decoder()),
+        f"onnx/decoder_model_merged_{suffix}.onnx": model_bytes(decoder(stuck)),
     }

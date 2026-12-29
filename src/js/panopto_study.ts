@@ -734,6 +734,7 @@ If the NotebookLM connector is not set up in Claude Code yet, stop and tell me e
 			ccRows.set(line, row);
 		});
 		const has = lines.length > 0;
+		if (has && captions.running()) void chrome.storage.local.set({he_captions_ready: true}); // the model is here
 		ccList.hidden = ccShow.hidden = $("cc_srt").hidden = !has;
 		ccGo.textContent = captions.running()
 			? "⏹ עצירת התמלול"
@@ -760,23 +761,21 @@ If the NotebookLM connector is not set up in Claude Code yet, stop and tell me e
 	});
 	if (captions.complete()) ccStatus("תמליל שמור מהפעם הקודמת.", "ok");
 	paintCaptions();
-	// Two clicks when something real is at stake: the first model download, or replacing a finished transcript.
+	const {he_captions_ready} = await chrome.storage.local.get({he_captions_ready: false});
+	if (!captions.lines().length && !he_captions_ready)
+		ccStatus(
+			"בפעם הראשונה יורד מודל של כ־565MB מ־Hugging Face ונשמר בדפדפן. התמלול רץ במחשב שלך וההקלטה לא נשלחת לשום מקום."
+		);
 	let confirmed = false;
 	ccGo.addEventListener("click", async () => {
 		if (captions!.running()) return captions!.stop();
-		const {he_captions_ready} = await chrome.storage.local.get({he_captions_ready: false});
-		const warn = captions!.complete()
-			? "תמלול חדש יחליף את התמליל השמור. לחצו שוב להתחלה."
-			: he_captions_ready
-				? ""
-				: "בפעם הראשונה יורד מודל של כ־565MB מ־Hugging Face ונשמר בדפדפן. התמלול עצמו רץ במחשב שלך וההקלטה לא נשלחת לשום מקום. לחצו שוב להתחלה.";
-		if (warn && !confirmed) {
+		// One click starts. Only replacing a finished transcript (maybe a corrected one) takes a second.
+		if (captions!.complete() && !confirmed) {
 			confirmed = true;
-			return ccStatus(warn);
+			return ccStatus("תמלול חדש יחליף את התמליל השמור. לחצו שוב להתחלה.");
 		}
 		confirmed = false;
 		await captions!.start();
-		if (captions!.complete()) void chrome.storage.local.set({he_captions_ready: true});
 	});
 	ccShow.addEventListener("click", () => {
 		const on = !captions!.visible();

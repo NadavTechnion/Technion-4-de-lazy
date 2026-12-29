@@ -45,7 +45,7 @@ export function tokensToLines(
 	let ids: number[] = [];
 	const flush = (end: number) => {
 		const text = ids.length ? clean(decode(ids)) : "";
-		if (text) lines.push({from: Math.min(start, windowSec), to: Math.min(end, windowSec), text});
+		if (text && start < windowSec) lines.push({from: start, to: Math.min(end, windowSec), text});
 		ids = [];
 	};
 	for (const id of tokens) {
@@ -59,8 +59,36 @@ export function tokensToLines(
 	return lines;
 }
 
-/** A line at the window's edge may be cut mid-word: drop it and start the next window there instead. */
+const EDGE = 1; // a line that ends this close to the window's end may have been cut mid-word
+/** True when a line can be shown as soon as it is heard, before the rest of the window is done. */
+export const isSettled = (line: Line, windowSec: number) => line.to < windowSec - EDGE;
+
+/** Which lines to keep, and where the next window starts. A line cut by the window's edge is redone from its start. */
 export function stepWindow(lines: Line[], windowSec: number, last: boolean): {keep: Line[]; advance: number} {
-	const edge = lines.length > 1 ? lines.at(-1)!.from : 0;
-	return !last && edge > 10 ? {keep: lines.slice(0, -1), advance: edge} : {keep: lines, advance: windowSec};
+	const end = lines.at(-1);
+	if (last || !end) return {keep: lines, advance: windowSec};
+	// A long quiet stretch after the last line: nothing more was said in this window.
+	if (isSettled(end, windowSec)) return {keep: lines, advance: windowSec - end.to > 5 ? windowSec : end.to};
+	if (lines.length > 1 && end.from > windowSec / 3) return {keep: lines.slice(0, -1), advance: end.from};
+	return {keep: lines, advance: windowSec};
 }
+
+/**
+ * Whisper sometimes gets stuck and writes one phrase over and over instead of listening. True when the latest words
+ * are such a loop: a phrase of up to 20 tokens, repeated far more than people do ("מאוד מאוד מאוד" is fine).
+ */
+export function isLooping(tokens: number[]): boolean {
+	const words = tokens.filter((t) => t < END_OF_TEXT);
+	for (let size = 1; size <= 20; size++) {
+		let same = 0;
+		while (same < words.length - size && words[words.length - 1 - same] === words[words.length - 1 - same - size])
+			same++;
+		const times = same / size + 1;
+		if (times >= 6 || (times >= 4 && same + size >= 24)) return true;
+	}
+	return false;
+}
+
+/** "We'll see, We'll see, We'll see, We'll see," → "We'll see," */
+export const collapseRepeats = (text: string) =>
+	`${text} `.replace(/(?<![^\s])(\S(?:.{0,60}?\S)??\s)\1{3,}/g, "$1").trim();
