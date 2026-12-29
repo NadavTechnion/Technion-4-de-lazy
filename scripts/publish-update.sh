@@ -3,6 +3,7 @@
 # extension to the `release` branch. Run it only for a version you want running in your own browser.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+root="$PWD"
 BRANCH="release"
 REMOTE="${1:-origin}"
 
@@ -17,7 +18,7 @@ TFDL_ALLOW_UNCONFIGURED_OUTLOOK=1 npm run package:chrome
 zip="$PWD/release/technion-4-de-lazy-chrome-$version.zip"
 
 work="$(mktemp -d)"
-trap 'git worktree remove --force "$work/tree" 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'cd "$root" && git worktree remove --force "$work/tree" 2>/dev/null || true; rm -rf "$work"' EXIT
 git worktree add -q --detach "$work/tree"
 cd "$work/tree"
 if git fetch -q --depth 1 "$REMOTE" "$BRANCH" 2>/dev/null; then
